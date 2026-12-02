@@ -1,0 +1,46 @@
+name: MagBadge source inspection
+on:
+  push:
+    branches: [main]
+    paths: ['tools/inspect_export.py', '.github/workflows/inspect-magbadge.yml']
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Private release tag containing tecno.zip
+        required: true
+        default: source-v1
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tools/inspect_export.py --self-test
+  inspect:
+    if: github.event_name != 'push' && github.event.repository.private == true
+    needs: self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download private source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_TAG: ${{ github.event.release.tag_name || inputs.source_tag }}
+        run: gh release download "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" --pattern tecno.zip --dir input
+      - name: Inspect archive without executing or extracting its contents
+        run: python3 tools/inspect_export.py input/tecno.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magbadge-inspection-report
+          path: analysis-report.json
+          retention-days: 7
+          if-no-files-found: error
